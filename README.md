@@ -1,3 +1,14 @@
+---
+title: Multimodal Patch-TFT Stock Forecasting
+emoji: 📈
+colorFrom: green
+colorTo: blue
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: M.Tech Multimodal Patch-TFT + FinBERT + Conformal CQR + Risk-Aware Backtesting
+---
+
 # 📈 Multimodal Patch-TFT: Probabilistic Stock Market Forecasting & Risk-Aware Backtesting Platform
 
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/)
