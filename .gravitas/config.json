@@ -1,0 +1,42 @@
+{
+  "runtime": "gravitas",
+  "version": "1.0.0",
+  "project": "smp-multimodal-patch-tft",
+  "language": "python",
+  "effort_profile": "balanced",
+  "skill_source": "C:/Users/Soham/.agents/skills/gravitas/SKILL.md",
+  "validators": [
+    {
+      "id": "pytest-unit-integration",
+      "kind": "test",
+      "command": [".venv/Scripts/python.exe", "-m", "pytest", "-v"],
+      "description": "Runs leakage, Patch-TFT forward/conformal, backtester, and FastAPI JWT auth tests."
+    },
+    {
+      "id": "python-syntax-compile",
+      "kind": "typecheck",
+      "command": [".venv/Scripts/python.exe", "-m", "compileall", "-q", "config", "src", "backend", "frontend", "scripts"],
+      "description": "Verifies zero Python syntax errors across all project packages."
+    }
+  ],
+  "default_write_scope": [
+    "config/",
+    "src/",
+    "backend/",
+    "frontend/",
+    "scripts/",
+    "tests/",
+    ".gravitas/",
+    "pyproject.toml",
+    "requirements.txt",
+    "README.md"
+  ],
+  "invariants": [
+    "Ground before mutating",
+    "Stay in declared scope",
+    "Completion needs fresh validator evidence",
+    "Never exact-retry a failure without material change",
+    "Satisfy the task contract acceptance criteria",
+    "Mark unverifiable claims explicitly"
+  ]
+}

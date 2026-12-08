@@ -21,6 +21,13 @@ ENV/
 # Docker files (optional)
 *.log
 
-.env*
+.env
+!.env.example
+
+# Generated artifacts, SQLite DB, MLflow runs & pytest cache
+artifacts/
+.pytest_cache/
+mlruns/
+
 # certificates
 *.pem

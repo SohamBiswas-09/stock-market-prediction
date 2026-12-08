@@ -1,0 +1,34 @@
+{
+  "mode": "implement",
+  "objective": "Establish M.Tech Multimodal Patch-TFT financial forecasting, FinBERT cross-attention, conformal uncertainty, purged walk-forward validation, risk-aware backtesting, FastAPI JWT backend, and Streamlit Plotly dashboard under Gravitas verification.",
+  "acceptance_criteria": [
+    "AC-1: Purged walk-forward splitter enforces purge_gap >= horizon and fold-isolated scaling with zero test leakage",
+    "AC-2: MultimodalPatchTFT produces monotonic [P10, P50, P90] quantiles, VSN feature weights, and attention maps",
+    "AC-3: ConformalQuantileCalibrator achieves >= 80% calibration coverage on held-out residuals",
+    "AC-4: RiskAwareBacktester computes Sharpe, Sortino, Max Drawdown with brokerage/slippage costs",
+    "AC-5: FastAPI backend enforces bcrypt password hashing and JWT bearer auth on protected routes",
+    "AC-6: All Python modules compile cleanly with zero syntax errors"
+  ],
+  "non_goals": [
+    "Do not execute live real-money brokerage orders",
+    "Do not delete legacy files without explicit user request"
+  ],
+  "risk": "medium",
+  "budget": "balanced",
+  "allowed_write_scope": [
+    "config/",
+    "src/",
+    "backend/",
+    "frontend/",
+    "scripts/",
+    "tests/",
+    ".gravitas/",
+    ".agents/",
+    "pyproject.toml",
+    "requirements.txt",
+    "Dockerfile",
+    "compose.yaml",
+    "README.md"
+  ],
+  "verification": "suite"
+}

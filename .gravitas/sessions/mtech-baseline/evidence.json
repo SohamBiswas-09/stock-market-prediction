@@ -1,0 +1,23 @@
+{
+  "session": "mtech-baseline",
+  "timestamp": "2026-12-08T12:41:04.296608+00:00",
+  "verdict": "PASS",
+  "validators": [
+    {
+      "id": "pytest-unit-integration",
+      "kind": "test",
+      "command": ".venv/Scripts/python.exe -m pytest -v",
+      "returncode": 0,
+      "status": "PASS",
+      "timestamp": "2026-12-08T12:41:03.534045+00:00"
+    },
+    {
+      "id": "python-syntax-compile",
+      "kind": "typecheck",
+      "command": ".venv/Scripts/python.exe -m compileall -q config src backend frontend scripts",
+      "returncode": 0,
+      "status": "PASS",
+      "timestamp": "2026-12-08T12:41:04.295609+00:00"
+    }
+  ]
+}
