@@ -30,7 +30,151 @@ def _auth_headers() -> Dict[str, str]:
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
+@st.cache_resource(ttl=60)
+def _is_api_online() -> bool:
+    """Check whether the FastAPI backend is reachable; otherwise use standalone in-process mode."""
+    if os.getenv("STANDALONE_MODE", "").lower() in ("1", "true", "yes"):
+        return False
+    try:
+        resp = requests.get(f"{API_BASE_URL}/health", timeout=1.5)
+        return resp.status_code == 200
+    except Exception:
+        return False
+
+
+def _local_post(path: str, payload: dict) -> Optional[dict]:
+    """In-process fallback for Streamlit Community Cloud (same bcrypt/JWT/SQLAlchemy/Patch-TFT core)."""
+    from backend.auth import create_access_token, hash_password, verify_password
+    from backend.database import ForecastHistory, SessionLocal, User, init_db
+    from src.training.trainer import run_benchmark_and_ablation, run_full_forecast_pipeline
+    from src.utils.ticker_resolver import resolve_company_to_ticker
+
+    init_db()
+    db = SessionLocal()
+    try:
+        if path == "/auth/register":
+            uname = str(payload.get("username", "")).strip().lower()
+            pwd = str(payload.get("password", ""))
+            if len(uname) < 3 or len(pwd) < 6:
+                st.error("Username must be at least 3 characters and password at least 6 characters.")
+                return None
+            if db.query(User).filter(User.username == uname).first():
+                st.error("Username already exists.")
+                return None
+            db.add(User(username=uname, password_hash=hash_password(pwd)))
+            db.commit()
+            return {"access_token": create_access_token(uname), "token_type": "bearer", "username": uname}
+
+        if path == "/auth/login":
+            uname = str(payload.get("username", "")).strip().lower()
+            pwd = str(payload.get("password", ""))
+            user = db.query(User).filter(User.username == uname).first()
+            if not user or not verify_password(pwd, user.password_hash):
+                st.error("Invalid username or password.")
+                return None
+            return {"access_token": create_access_token(uname), "token_type": "bearer", "username": uname}
+
+        if path == "/api/forecast":
+            ticker = resolve_company_to_ticker(payload["query"])
+            if not ticker:
+                st.error(f"Could not resolve ticker for '{payload['query']}'.")
+                return None
+            result = run_full_forecast_pipeline(
+                ticker=ticker,
+                horizon=int(payload.get("horizon", 10)),
+                initial_capital=float(payload.get("initial_capital", 100_000.0)),
+                epochs=int(payload.get("epochs", 15)),
+                use_finbert=bool(payload.get("use_finbert", False)),
+                period_years=int(payload.get("period_years", 5)),
+            )
+            final_row = result["forecast"][-1]
+            bt_metrics = result["backtest"]["metrics"]
+            db.add(
+                ForecastHistory(
+                    username=st.session_state.get("username", "researcher"),
+                    company_name=str(result["meta"]["company_name"]),
+                    ticker=ticker,
+                    horizon_days=int(payload.get("horizon", 10)),
+                    last_close=float(result["last_close"]),
+                    predicted_end_p50=float(final_row["p50_price"]),
+                    expected_return_pct=float(final_row["expected_return_pct"]),
+                    initial_capital=float(payload.get("initial_capital", 100_000.0)),
+                    backtest_final_equity=float(bt_metrics["final_equity"]),
+                    backtest_sharpe=float(bt_metrics["sharpe_ratio"]),
+                    market_regime=str(result["regime"]["regime"]),
+                    sentiment_polarity=float(result["sentiment"]["latest_polarity"]),
+                )
+            )
+            db.commit()
+            return result
+
+        if path == "/api/benchmark":
+            ticker = resolve_company_to_ticker(payload["query"])
+            if not ticker:
+                st.error(f"Could not resolve ticker for '{payload['query']}'.")
+                return None
+            return run_benchmark_and_ablation(
+                ticker=ticker,
+                horizon=int(payload.get("horizon", 10)),
+                n_splits=int(payload.get("n_splits", 3)),
+                epochs=int(payload.get("epochs", 10)),
+                use_finbert=bool(payload.get("use_finbert", False)),
+                log_mlflow=bool(payload.get("log_mlflow", False)),
+            )
+
+        st.error(f"Unsupported standalone endpoint: {path}")
+        return None
+    except Exception as exc:
+        st.error(f"Execution failed: {exc}")
+        return None
+    finally:
+        db.close()
+
+
+def _local_get(path: str) -> Optional[dict]:
+    if path == "/api/history":
+        from backend.database import ForecastHistory, SessionLocal, init_db
+
+        init_db()
+        db = SessionLocal()
+        try:
+            uname = st.session_state.get("username", "")
+            rows = (
+                db.query(ForecastHistory)
+                .filter(ForecastHistory.username == uname)
+                .order_by(ForecastHistory.id.desc())
+                .limit(50)
+                .all()
+            )
+            return {
+                "username": uname,
+                "items": [
+                    {
+                        "id": r.id,
+                        "company_name": r.company_name,
+                        "ticker": r.ticker,
+                        "horizon_days": r.horizon_days,
+                        "last_close": r.last_close,
+                        "predicted_end_p50": r.predicted_end_p50,
+                        "expected_return_pct": r.expected_return_pct,
+                        "initial_capital": r.initial_capital,
+                        "backtest_final_equity": r.backtest_final_equity,
+                        "backtest_sharpe": r.backtest_sharpe,
+                        "market_regime": r.market_regime,
+                        "sentiment_polarity": r.sentiment_polarity,
+                        "created_at": r.created_at.isoformat(),
+                    }
+                    for r in rows
+                ],
+            }
+        finally:
+            db.close()
+    return None
+
+
 def _api_post(path: str, payload: dict, timeout: int = 300) -> Optional[dict]:
+    if not _is_api_online():
+        return _local_post(path, payload)
     try:
         resp = requests.post(
             f"{API_BASE_URL}{path}",
@@ -44,24 +188,22 @@ def _api_post(path: str, payload: dict, timeout: int = 300) -> Optional[dict]:
             return None
         return resp.json()
     except requests.ConnectionError:
-        st.error(
-            f"Cannot connect to FastAPI backend at `{API_BASE_URL}`. "
-            "Start it with: `uvicorn backend.main:app --reload`"
-        )
-        return None
+        return _local_post(path, payload)
     except Exception as exc:
         st.error(f"Request failed: {exc}")
         return None
 
 
 def _api_get(path: str, timeout: int = 30) -> Optional[dict]:
+    if not _is_api_online():
+        return _local_get(path)
     try:
         resp = requests.get(f"{API_BASE_URL}{path}", headers=_auth_headers(), timeout=timeout)
         if resp.status_code >= 400:
             return None
         return resp.json()
     except Exception:
-        return None
+        return _local_get(path)
 
 
 def render_auth_screen() -> None:
@@ -386,7 +528,11 @@ def main() -> None:
         horizon = st.slider("Forecast Horizon (Trading Days)", min_value=5, max_value=20, value=10)
         capital = st.number_input("Backtest Capital", min_value=10_000, max_value=10_000_000, value=100_000, step=10_000)
         epochs = st.slider("Training Epochs (Patch-TFT)", min_value=5, max_value=40, value=15)
-        use_finbert = st.checkbox("Enable ProsusAI/FinBERT NLP", value=True)
+        use_finbert = st.checkbox(
+            "Enable ProsusAI/FinBERT NLP",
+            value=_is_api_online(),
+            help="Uses HuggingFace ProsusAI/finbert when enabled, or fast financial-lexicon scorer when unchecked.",
+        )
 
         run_clicked = st.button("🔮 Run Multimodal Forecast", type="primary", use_container_width=True)
 
